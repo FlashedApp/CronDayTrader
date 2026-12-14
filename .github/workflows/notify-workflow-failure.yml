@@ -1,0 +1,75 @@
+name: notify-workflow-failure
+
+on:
+  workflow_run:
+    workflows:
+      - cron-strategy-all
+      - manual-strategy
+      - end-of-day-flatten
+      - build-container-image
+      - dashboard-pages-trigger
+      - manual-sync-alpaca-to-supabase
+      - manual-update-pages-dashboard
+      - manual-validate-strategies
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  notify:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect failed jobs and steps
+        id: details
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id,
+              per_page: 100,
+            });
+            const failed = jobs.filter(job => ['failure', 'timed_out', 'action_required'].includes(job.conclusion));
+            const lines = failed.map(job => {
+              const steps = (job.steps || [])
+                .filter(step => ['failure', 'timed_out', 'action_required'].includes(step.conclusion))
+                .map(step => `  - ${step.name}: ${step.conclusion}`);
+              return [`- ${job.name}: ${job.conclusion}`, ...steps].join('\n');
+            });
+            core.setOutput('details', lines.length ? lines.join('\n') : 'GitHub Actions reported a failed run; no failed job details were returned.');
+
+      - name: Send failure email via Resend
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          NOTIFICATION_FROM_EMAIL: ${{ secrets.NOTIFICATION_FROM_EMAIL }}
+          NOTIFICATION_TO_EMAIL: marksharaabi@gmail.com
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          DETAILS: ${{ steps.details.outputs.details }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RESEND_API_KEY:-}" || -z "${NOTIFICATION_FROM_EMAIL:-}" ]]; then
+            echo "Missing RESEND_API_KEY or NOTIFICATION_FROM_EMAIL repository secret." >&2
+            exit 1
+          fi
+          subject="CronDayTrader workflow failed: ${WORKFLOW_NAME}"
+          body=$(printf 'A CronDayTrader GitHub Actions workflow failed.\n\nWorkflow: %s\nBranch: %s\nConclusion: %s\n\nFailed jobs and steps:\n%s\n\nView run: %s\n' \
+            "$WORKFLOW_NAME" "$BRANCH" "$CONCLUSION" "$DETAILS" "$RUN_URL")
+          payload=$(jq -n \
+            --arg from "$NOTIFICATION_FROM_EMAIL" \
+            --arg to "$NOTIFICATION_TO_EMAIL" \
+            --arg subject "$subject" \
+            --arg text "$body" \
+            '{from: $from, to: [$to], subject: $subject, text: $text}')
+          curl --fail-with-body --silent --show-error \
+            --request POST 'https://api.resend.com/emails' \
+            --header "Authorization: Bearer ${RESEND_API_KEY}" \
+            --header 'Content-Type: application/json' \
+            --data "$payload"
