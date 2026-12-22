@@ -23,7 +23,7 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
-            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/alpaca_to_supabase.py shared/flatten_positions.py shared/publish_account_snapshot.py shared/test_alpaca_to_supabase.py shared/test_flatten_positions.py
+            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/alpaca_to_supabase.py shared/flatten_positions.py shared/publish_account_snapshot.py shared/supabase_store.py shared/test_supabase_store.py shared/test_alpaca_to_supabase.py shared/test_flatten_positions.py
       - name: Test reconciliation and flatten calculations (no broker calls)
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
