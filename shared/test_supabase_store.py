@@ -39,7 +39,7 @@ class SupabaseConnectionRetryTests(unittest.TestCase):
         sleep.assert_not_called()
 
     def test_position_replacement_retries_connection_failure(self):
-        response = Mock(data=[{"trade_id": "trade-1"}])
+        response = Mock(data=1)
         builder = Mock()
         builder.execute.side_effect = [httpx.ConnectError("temporary DNS failure"), response]
         client = Mock()
