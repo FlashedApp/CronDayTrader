@@ -328,7 +328,7 @@ def _flatten_symbol(trading, strategy, now, orders, positions, symbol, sides,
 
 def main():
     parser = argparse.ArgumentParser(description="Strategy-scoped end-of-day paper-position flattening")
-    parser.add_argument("--strategy", choices=("ORB", "VWAP"), required=True)
+    parser.add_argument("--strategy", choices=("ORB", "VWAP", "FirstCandleFVG"), required=True)
     run(parser.parse_args().strategy)
 
 

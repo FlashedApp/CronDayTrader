@@ -23,12 +23,17 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
-            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/alpaca_to_supabase.py shared/flatten_positions.py shared/publish_account_snapshot.py shared/supabase_store.py shared/test_supabase_store.py shared/test_alpaca_to_supabase.py shared/test_flatten_positions.py
+            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py strategies/FirstCandleFVG/bot.py strategies/FirstCandleFVG/signals.py strategies/FirstCandleFVG/test_signals.py shared/alpaca_to_supabase.py shared/flatten_positions.py shared/publish_account_snapshot.py shared/supabase_store.py shared/test_supabase_store.py shared/test_alpaca_to_supabase.py shared/test_flatten_positions.py
       - name: Test reconciliation and flatten calculations (no broker calls)
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
             python -m unittest discover -s shared -p 'test_*.py' -v
+      - name: Test First Candle FVG signal logic (offline)
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            ghcr.io/barakbd/crondaytrader:latest \
+            python -m unittest discover -s strategies/FirstCandleFVG -p 'test_*.py' -v
       - name: Test dashboard metric functions (no network)
         run: node --test "tests/*.test.js"
       - name: Validate shared configuration

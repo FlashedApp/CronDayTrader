@@ -24,8 +24,14 @@ jobs:
       strategy: VWAP
       refresh_dashboard: false
     secrets: inherit
+  first-candle-fvg:
+    uses: ./.github/workflows/manual-strategy.yml
+    with:
+      strategy: FirstCandleFVG
+      refresh_dashboard: false
+    secrets: inherit
   sync-alpaca-to-supabase:
     if: ${{ always() && !cancelled() }}
-    needs: [orb, vwap]
+    needs: [orb, vwap, first-candle-fvg]
     uses: ./.github/workflows/manual-sync-alpaca-to-supabase.yml
     secrets: inherit

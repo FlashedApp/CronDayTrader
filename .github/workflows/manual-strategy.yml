@@ -9,6 +9,7 @@ on:
         options:
           - ORB
           - VWAP
+          - FirstCandleFVG
       refresh_dashboard:
         description: Sync Alpaca data to Supabase after this run
         type: boolean
@@ -41,7 +42,7 @@ jobs:
       - name: Validate strategy
         run: |
           case "$STRATEGY" in
-            ORB|VWAP) ;;
+            ORB|VWAP|FirstCandleFVG) ;;
             *) echo "Unsupported strategy: $STRATEGY"; exit 1 ;;
           esac
         env:
