@@ -73,6 +73,72 @@ class ReconcileTests(unittest.TestCase):
         self.assertEqual(row["exit_qty"], "0")
         self.assertEqual(row["open_qty"], "10")
 
+    def test_missing_expected_prices_leave_slippage_blank(self):
+        row = order_trade_row("ORB", order("ORB", "buy", [leg("sell", 10, 102)]))
+        self.assertEqual(row["expected_entry_price"], "")
+        self.assertEqual(row["entry_slippage_usd"], "")
+        self.assertEqual(row["exit_slippage_usd"], "")
+        self.assertEqual(row["exit_reason"], "")
+
+    def test_long_entry_price_improvement_is_negative_slippage(self):
+        parent = order("ORB", "buy", [])
+        parent.limit_price = "100.05"  # filled at 100.00 for 10 shares
+        row = order_trade_row("ORB", parent)
+        self.assertEqual(row["expected_entry_price"], "100.0500")
+        self.assertEqual(row["entry_slippage_usd"], "-0.50")
+
+    def test_short_entry_fill_below_limit_is_adverse_slippage(self):
+        parent = order("VWAP", "sell", [])
+        parent.limit_price = "100.10"  # sold at 100.00, 0.10 worse, 10 shares
+        row = order_trade_row("VWAP", parent)
+        self.assertEqual(row["entry_slippage_usd"], "1.00")
+
+    def test_long_stop_loss_slippage_and_reason(self):
+        stop = leg("sell", 10, 98.8)
+        stop.stop_price = "99"
+        row = order_trade_row("ORB", order("ORB", "buy", [stop]))
+        self.assertEqual(row["exit_slippage_usd"], "2.00")
+        self.assertEqual(row["exit_reason"], "stop_loss")
+
+    def test_long_take_profit_improvement_and_reason(self):
+        target = leg("sell", 10, 102.1)
+        target.limit_price = "102"
+        row = order_trade_row("ORB", order("ORB", "buy", [target]))
+        self.assertEqual(row["exit_slippage_usd"], "-1.00")
+        self.assertEqual(row["exit_reason"], "take_profit")
+
+    def test_short_stop_loss_slippage(self):
+        stop = leg("buy", 10, 101.5)
+        stop.stop_price = "101"
+        row = order_trade_row("VWAP", order("VWAP", "sell", [stop]))
+        self.assertEqual(row["exit_slippage_usd"], "5.00")
+        self.assertEqual(row["exit_reason"], "stop_loss")
+
+    def test_eod_flatten_reason_and_quantity(self):
+        parent = order("ORB", "buy", [])
+        close = SimpleNamespace(
+            client_order_id="EOD-ORB-20261203-SPY-1", parent_order_id=None,
+            symbol="SPY", side="sell", filled_qty="10", filled_avg_price="101",
+            filled_at="2026-12-03T20:00:00Z", order_class="simple",
+        )
+        row = build_trade_rows("ORB", [parent, close])[0]
+        self.assertEqual(row["eod_exit_qty"], "10")
+        self.assertEqual(row["exit_reason"], "eod_flatten")
+        self.assertEqual(row["exit_slippage_usd"], "")
+
+    def test_bracket_exit_plus_eod_flatten_is_mixed(self):
+        stop = leg("sell", 2, 99)
+        stop.stop_price = "99"
+        parent = order("ORB", "buy", [stop])
+        close = SimpleNamespace(
+            client_order_id="EOD-ORB-20261203-SPY-1", parent_order_id=None,
+            symbol="SPY", side="sell", filled_qty="8", filled_avg_price="101",
+            filled_at="2026-12-03T20:00:00Z", order_class="simple",
+        )
+        row = build_trade_rows("ORB", [parent, close])[0]
+        self.assertEqual(row["exit_reason"], "mixed")
+        self.assertEqual(row["exit_slippage_usd"], "0.00")
+
     def test_unfilled_parent_is_ignored(self):
         parent = order("ORB", "buy", [])
         parent.filled_qty = "0"

@@ -44,9 +44,19 @@ def order_trade_row(strategy, order):
     if side not in ("buy", "sell"):
         return None
 
+    # Slippage cost is "adverse" per share: positive means the fill was worse than the
+    # price the bracket order asked for, negative means price improvement.
+    expected_entry = number(value(order, "limit_price"))
+    entry_slippage = None
+    if expected_entry > 0:
+        adverse = (entry_price - expected_entry) if side == "buy" else (expected_entry - entry_price)
+        entry_slippage = adverse * entry_qty
+
     raw_exit_qty = 0.0
     exit_notional = 0.0
     exit_times = []
+    exit_slippage = None
+    exit_reasons = set()
     for leg in value(order, "legs", None) or []:
         filled = number(value(leg, "filled_qty"))
         avg = number(value(leg, "filled_avg_price"))
@@ -56,6 +66,14 @@ def order_trade_row(strategy, order):
             exit_notional += filled * avg
             if value(leg, "filled_at"):
                 exit_times.append(str(value(leg, "filled_at")))
+            # A stop leg carries stop_price; the take-profit leg carries only limit_price.
+            stop_price = number(value(leg, "stop_price"))
+            leg_limit = number(value(leg, "limit_price"))
+            expected_exit = stop_price if stop_price > 0 else leg_limit
+            if expected_exit > 0:
+                adverse = (expected_exit - avg) if side == "buy" else (avg - expected_exit)
+                exit_slippage = (exit_slippage or 0.0) + adverse * filled
+                exit_reasons.add("stop_loss" if stop_price > 0 else "take_profit")
 
     exit_qty = min(raw_exit_qty, entry_qty)
     open_qty = max(0.0, entry_qty - exit_qty)
@@ -72,7 +90,20 @@ def order_trade_row(strategy, order):
         "exit_time": max(exit_times) if exit_times else "",
         "exit_avg_price": f"{exit_avg:.4f}" if exit_qty else "", "status": status,
         "realized_pnl_gross": f"{realized:.2f}" if exit_qty else "0.00",
+        # Execution quality. Blank means the broker did not report an expected price.
+        "expected_entry_price": f"{expected_entry:.4f}" if expected_entry > 0 else "",
+        "entry_slippage_usd": "" if entry_slippage is None else f"{entry_slippage:.2f}",
+        "exit_slippage_usd": "" if exit_slippage is None else f"{exit_slippage:.2f}",
+        "eod_exit_qty": "0",
+        "exit_reason": "mixed" if len(exit_reasons) > 1 else next(iter(exit_reasons), ""),
     }
+
+
+def finalize_exit_reason(row):
+    """Combine the bracket-leg reason with any end-of-day flatten fill."""
+    reason = row.get("exit_reason", "")
+    if number(row.get("eod_exit_qty")) > 0 and reason != "eod_flatten":
+        row["exit_reason"] = "mixed" if reason else "eod_flatten"
 
 
 def apply_flatten_fills(strategy, rows, orders):
@@ -129,6 +160,7 @@ def apply_flatten_fills(strategy, rows, orders):
                 (new_exit_avg - entry_price) if entry_side == "buy"
                 else (entry_price - new_exit_avg)
             ) * new_exit_qty
+            trade["eod_exit_qty"] = f"{number(trade.get('eod_exit_qty')) + allocated:g}"
             trade["exit_qty"] = f"{new_exit_qty:g}"
             trade["open_qty"] = f"{new_open_qty:g}"
             trade["exit_avg_price"] = f"{new_exit_avg:.4f}"
@@ -147,6 +179,8 @@ def apply_flatten_fills(strategy, rows, orders):
 def build_trade_rows(strategy, orders):
     rows = [row for order in orders if (row := order_trade_row(strategy, order))]
     rows = apply_flatten_fills(strategy, rows, orders)
+    for row in rows:
+        finalize_exit_reason(row)
     return sorted(rows, key=lambda row: (row["entry_time"], row["symbol"], row["trade_id"]))
 
 

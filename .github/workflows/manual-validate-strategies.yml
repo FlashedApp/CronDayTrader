@@ -1,4 +1,4 @@
-# Purpose: Run offline syntax, reconciliation, and shared-configuration checks only.
+# Purpose: Run offline syntax, reconciliation, dashboard-metric, and shared-configuration checks only.
 # Manual-only by design; uses ghcr.io/barakbd/crondaytrader:latest and never contacts Alpaca
 # or submits paper orders.
 name: manual-validate-strategies
@@ -29,6 +29,8 @@ jobs:
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
             python -m unittest discover -s shared -p 'test_*.py' -v
+      - name: Test dashboard metric functions (no network)
+        run: node --test "tests/*.test.js"
       - name: Validate shared configuration
         run: |
           docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
