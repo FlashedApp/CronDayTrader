@@ -23,18 +23,22 @@ jobs:
       - name: Reconcile Alpaca accounts into Supabase (read-only)
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
-            -e ALPACA_KEY_ORB -e ALPACA_SECRET_ORB -e ALPACA_KEY_VWAP -e ALPACA_SECRET_VWAP \
+            -e ALPACA_KEY_ORB -e ALPACA_SECRET_ORB -e ALPACA_KEY_VWAP -e ALPACA_SECRET_VWAP -e ALPACA_KEY_FirstCandleFVG -e ALPACA_SECRET_FirstCandleFVG \
             -e SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY \
             ghcr.io/barakbd/crondaytrader:latest sh -euc '
               ALPACA_KEY="$ALPACA_KEY_ORB" ALPACA_SECRET="$ALPACA_SECRET_ORB" python shared/alpaca_to_supabase.py --strategy ORB
               ALPACA_KEY="$ALPACA_KEY_VWAP" ALPACA_SECRET="$ALPACA_SECRET_VWAP" python shared/alpaca_to_supabase.py --strategy VWAP
+              ALPACA_KEY="$ALPACA_KEY_FirstCandleFVG" ALPACA_SECRET="$ALPACA_SECRET_FirstCandleFVG" python shared/alpaca_to_supabase.py --strategy FirstCandleFVG
               ALPACA_KEY="$ALPACA_KEY_ORB" ALPACA_SECRET="$ALPACA_SECRET_ORB" python shared/publish_account_snapshot.py --strategy ORB
               ALPACA_KEY="$ALPACA_KEY_VWAP" ALPACA_SECRET="$ALPACA_SECRET_VWAP" python shared/publish_account_snapshot.py --strategy VWAP
+              ALPACA_KEY="$ALPACA_KEY_FirstCandleFVG" ALPACA_SECRET="$ALPACA_SECRET_FirstCandleFVG" python shared/publish_account_snapshot.py --strategy FirstCandleFVG
             '
         env:
           ALPACA_KEY_ORB: ${{ secrets.ALPACA_KEY_ORB }}
           ALPACA_SECRET_ORB: ${{ secrets.ALPACA_SECRET_ORB }}
           ALPACA_KEY_VWAP: ${{ secrets.ALPACA_KEY_VWAP }}
           ALPACA_SECRET_VWAP: ${{ secrets.ALPACA_SECRET_VWAP }}
+          ALPACA_KEY_FirstCandleFVG: ${{ secrets.ALPACA_KEY_FirstCandleFVG }}
+          ALPACA_SECRET_FirstCandleFVG: ${{ secrets.ALPACA_SECRET_FirstCandleFVG }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

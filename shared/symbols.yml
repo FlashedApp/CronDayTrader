@@ -18,3 +18,6 @@ max_shares: 500
 
 # VWAP strategy: minimum distance from session VWAP before a reversion signal.
 vwap_deviation_pct: 0.003
+
+# First Candle FVG equity tick size; adjust only for instruments with a different minimum increment.
+first_candle_tick_size: 0.01

@@ -8,9 +8,10 @@ Automated **Alpaca paper-trading** strategies, with shared symbol configuration 
 
 - **ORB (Opening Range Breakout):** `strategies/ORB/bot.py`
 - **VWAP mean reversion:** `strategies/VWAP/bot.py`
+- **First Candle FVG:** `strategies/FirstCandleFVG/bot.py`
 - **Shared symbols and risk settings:** `shared/symbols.yml`
 
-The ORB bot builds its opening range from 9:30–9:45 a.m. New York time, then scans for setups. The VWAP strategy looks for a close back across session VWAP after price has deviated from it by the configured threshold. Both use the shared symbol list and risk limits.
+The ORB bot builds its opening range from 9:30–9:45 a.m. New York time, then scans for setups. The VWAP strategy looks for a close back across session VWAP after price has deviated from it by the configured threshold. All three use the shared symbol list and risk limits. First Candle FVG marks the 9:30–9:35 a.m. New York opening candle, requires a one-minute fair value gap breakout, a retest, and an engulfing confirmation, then targets a fixed 3:1 reward-to-risk. It only evaluates entries until 11:30 a.m. New York time; setups do not carry into another session.
 
 ## Required GitHub Actions secrets
 
@@ -22,6 +23,8 @@ Add these secrets to the **`dev` GitHub Actions environment** under **Settings �
 | `ALPACA_SECRET_ORB` | Alpaca paper-trading API secret for ORB |
 | `ALPACA_KEY_VWAP` | Alpaca paper-trading API key for VWAP |
 | `ALPACA_SECRET_VWAP` | Alpaca paper-trading API secret for VWAP |
+| `ALPACA_KEY_FirstCandleFVG` | Alpaca paper-trading API key for First Candle FVG |
+| `ALPACA_SECRET_FirstCandleFVG` | Alpaca paper-trading API secret for First Candle FVG |
 
 The strategy and data-sync jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh. Add the following Supabase settings to the same **`dev` environment**: variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus secret `SUPABASE_SERVICE_ROLE_KEY`. The publishable key is intentionally public and is embedded in the Pages JavaScript; the service-role key is server-side only. The Pages workflow reads the two variables in a separate `dev`-environment job, then deploys through the `github-pages` environment.
 
@@ -31,7 +34,7 @@ Never put API keys, secrets, account identifiers, or raw broker responses in sou
 
 ## Shared Python container
 
-The ORB, VWAP, and read-only Alpaca-to-Supabase sync workflow use the shared image:
+The ORB, VWAP, First Candle FVG, and read-only Alpaca-to-Supabase sync workflow use the shared image:
 
 `ghcr.io/barakbd/crondaytrader:latest`
 
@@ -47,15 +50,15 @@ The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is a
 
 ## Running strategies
 
-The scheduled workflow is `.github/workflows/cron-strategy-all.yml`. On weekdays it launches ORB and VWAP concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Both calls use the shared `.github/workflows/manual-strategy.yml` implementation, which selects the correct Alpaca paper-account credentials based on the `strategy` input. Each bot writes decision events directly to Supabase during execution. The cron workflow performs one Alpaca-to-Supabase sync after both strategy jobs finish (even if one strategy job fails, unless the run is cancelled); generated reports are no longer committed to the repository.
+The scheduled workflow is `.github/workflows/cron-strategy-all.yml`. On weekdays it launches ORB, VWAP, and First Candle FVG concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Both calls use the shared `.github/workflows/manual-strategy.yml` implementation, which selects the correct Alpaca paper-account credentials based on the `strategy` input. Each bot writes decision events directly to Supabase during execution. The cron workflow performs one Alpaca-to-Supabase sync after both strategy jobs finish (even if one strategy job fails, unless the run is cancelled); generated reports are no longer committed to the repository.
 
-For a single-strategy manual run, open **Actions → manual-strategy → Run workflow** and choose `ORB` or `VWAP`. A direct manual run synchronizes Alpaca data to Supabase after the strategy completes; the dashboard reads the updated data directly. The cron workflow passes `refresh_dashboard: false` to each parallel strategy call so Alpaca data is synchronized only once after both finish.
+For a single-strategy manual run, open **Actions → manual-strategy → Run workflow** and choose `ORB`, `VWAP`, or `FirstCandleFVG`. A direct manual run synchronizes Alpaca data to Supabase after the strategy completes; the dashboard reads the updated data directly. The cron workflow passes `refresh_dashboard: false` to each parallel strategy call so Alpaca data is synchronized only once after both finish.
 
 A manual strategy run executes a paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
 ## End-of-day position flattening
 
-The scheduled workflow `.github/workflows/end-of-day-flatten.yml` checks for a live market close during the final 15 minutes of the session. Its UTC schedules cover **12:50 p.m. and 12:55 p.m.** (early-close sessions) and **3:50 p.m. and 3:55 p.m. New York time** (regular sessions), in daylight and standard time. The second invocation retries a rejected close or one canceled after a partial fill; an already-working close order is never duplicated. The Alpaca market clock determines whether a scheduled invocation is actually within 15 minutes of that day's close; other invocations are no-ops. A delayed run after the market close never submits a DAY order that could queue for the next session. The job runs separately with the ORB and VWAP paper-account credentials, cancels only that strategy's tagged entry orders and active bracket exit legs, then submits a market close for the remaining filled quantity attributable to that strategy. It logs cancellation requests, cancellations, and flatten intents/submissions to `strategy_events`, then refreshes the dashboard ledger.
+The scheduled workflow `.github/workflows/end-of-day-flatten.yml` checks for a live market close during the final 15 minutes of the session. Its UTC schedules cover **12:50 p.m. and 12:55 p.m.** (early-close sessions) and **3:50 p.m. and 3:55 p.m. New York time** (regular sessions), in daylight and standard time. The second invocation retries a rejected close or one canceled after a partial fill; an already-working close order is never duplicated. The Alpaca market clock determines whether a scheduled invocation is actually within 15 minutes of that day's close; other invocations are no-ops. A delayed run after the market close never submits a DAY order that could queue for the next session. The job runs separately with each strategy's paper-account credentials, cancels only that strategy's tagged entry orders and active bracket exit legs, then submits a market close for the remaining filled quantity attributable to that strategy. It logs cancellation requests, cancellations, and flatten intents/submissions to `strategy_events`, then refreshes the dashboard ledger.
 
 **Important account-safety limitation:** Alpaca positions are netted by symbol; they are not separate lots tagged by `client_order_id`. The job therefore never calls an account-wide close. It closes only the quantity calculated from that strategy's tagged bracket fills, and fails closed (logging `flatten_skipped`) if the broker's net side/quantity does not safely cover that exposure or another order is still working in the symbol. If both strategies share an account and have opposing exposure in the same symbol, the job skips that symbol rather than guessing which strategy owns the net position. A submitted market close is not proof of a fill; verify the final order status and dashboard position after each run.
 
@@ -66,7 +69,7 @@ The `shared/` directory contains reusable strategy and reporting code. Runtime e
 
 Strategy decisions are stored in Supabase table `strategy_events`; Alpaca-derived trade, position, and account records are stored separately in `dashboard_records`. The browser reads these records directly using the Supabase publishable key. Bots and synchronization jobs write using the server-side `SUPABASE_SERVICE_ROLE_KEY`; that key is never included in Pages or browser JavaScript. Run `supabase/schema.sql` once in the Supabase SQL Editor to create the tables and public read-only policies.
 
-New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. The `manual-sync-alpaca-to-supabase.yml` workflow runs the reconciliation and account-snapshot scripts in the shared Docker image. The reconciler applies filled, strategy-tagged EOD market closes to matching open trade rows in FIFO entry order; unfilled close orders do not reduce reported exposure. It retrieves broker order history and latest market marks, then upserts trade, position, and account records into Supabase. Realized P/L is calculated from reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
+New bracket orders are tagged with an ORB, VWAP, or FCFVG client-order ID so fills remain attributable even if both API keys access the same paper account. The `manual-sync-alpaca-to-supabase.yml` workflow runs the reconciliation and account-snapshot scripts in the shared Docker image. The reconciler applies filled, strategy-tagged EOD market closes to matching open trade rows in FIFO entry order; unfilled close orders do not reduce reported exposure. It retrieves broker order history and latest market marks, then upserts trade, position, and account records into Supabase. Realized P/L is calculated from reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
 
 ## TODO: Make ORB-versus-VWAP comparisons rigorous
 
@@ -144,6 +147,9 @@ container-image/requirements.txt               Container Python dependencies
 .github/workflows/manual-validate-strategies.yml Manual offline validation
 strategies/ORB/bot.py                        ORB paper-trading strategy
 strategies/VWAP/bot.py                       VWAP mean-reversion paper strategy
+strategies/FirstCandleFVG/bot.py             First Candle FVG paper strategy
+strategies/FirstCandleFVG/signals.py         Pure FVG/retest/engulfing signal logic
+strategies/FirstCandleFVG/test_signals.py    Offline First Candle FVG signal tests
 shared/symbols.yml                            Shared symbols and risk configuration
 shared/alpaca_to_supabase.py                   Read-only broker fill/position reconciliation
 shared/flatten_positions.py                   Strategy-scoped EOD order cancellation and flattening

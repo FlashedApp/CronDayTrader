@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        strategy: [ORB, VWAP]
+        strategy: [ORB, VWAP, FirstCandleFVG]
     steps:
       - uses: actions/checkout@v4
       - name: Log in to GHCR
