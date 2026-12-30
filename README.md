@@ -95,7 +95,7 @@ After the first successful deployment, the dashboard should be available at:
 
 **https://flashedapp.github.io/CronDayTrader/**
 
-If the Pages URL does not load, check the latest **cron-strategy-all** run in the Actions tab for a failure message.
+If the dashboard page loads but metrics remain blank, check the latest **dashboard-pages-trigger** and **manual-update-pages-dashboard** runs in the Actions tab. The deployment must publish both `index.html` and the generated `supabase-config.js`.
 
 ## Dashboard and report data
 
