@@ -4,6 +4,7 @@ permissions:
   pages: write
   id-token: write
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -11,5 +12,4 @@ on:
       - '.github/workflows/dashboard-pages-trigger.yml'
 jobs:
   deploy:
-    if: ${{ vars.SUPABASE_URL != '' && vars.SUPABASE_PUBLISHABLE_KEY != '' }}
     uses: ./.github/workflows/manual-update-pages-dashboard.yml
